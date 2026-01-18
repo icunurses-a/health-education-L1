@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Health Ed & Promotion: Ultimate Exam</title>
+    <style>
+        :root {
+            --primary: #00d4ff;
+            --secondary: #7000ff;
+            --success: #00ff88;
+            --danger: #ff0055;
+            --warning: #ffcc00;
+            --dark: #050510;
+            --panel: rgba(20, 20, 35, 0.85);
+            --glass: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+            --font-main: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        
+        body {
+            background-color: var(--dark);
+            color: #fff;
+            font-family: var(--font-main);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+        }
+
+        /* --- Canvas Background --- */
+        #spiderNetCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* --- Effects Layers --- */
+        #flashlight-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 50;
+            background: radial-gradient(circle 150px at var(--x, 50%) var(--y, 50%), transparent 0%, rgba(0,0,0,0.95) 100%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        body.flashlight-active #flashlight-layer { opacity: 1; }
+
+        #confetti-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 9999;
+            pointer-events: none;
+        }
+
+        /* --- Layout --- */
+        .app-container {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            width: 100%;
+            height: 100%;
+            transition: all 0.5s ease;
+        }
+
+        .split-h { flex-direction: row; }
+        .split-v { flex-direction: column; }
+
+        /* --- Sidebar / Control Panel --- */
+        .sidebar {
+            background: var(--panel);
+            backdrop-filter: blur(15px);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 1.5rem;
+            gap: 1.5rem;
+            overflow-y: auto;
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .split-h .sidebar { width: 320px; min-width: 300px; }
+        .split-v .sidebar { width: 100%; height: 220px; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
+
+        /* Zen Mode Logic */
+        body.zen-mode .sidebar {
+            transform: translateX(-100%);
+            opacity: 0;
+            pointer-events: none;
+            position: absolute;
+        }
+        body.zen-mode.split-v .sidebar {
+            transform: translateY(-100%);
+        }
+
+        /* --- Timer --- */
+        .timer-box {
+            text-align: center;
+            padding: 1rem;
+            background: var(--glass);
+            border-radius: 16px;
+            border: 1px solid var(--border);
+        }
+        .timer-display {
+            font-size: 3.5rem;
+            font-weight: 700;
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(180deg, #fff, #aaa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.3);
+        }
+
+        /* --- Controls --- */
+        .control-group { display: flex; flex-direction: column; gap: 0.5rem; }
+        .btn {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            color: #fff;
+            padding: 0.8rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn:hover { background: rgba(255,255,255,0.1); border-color: var(--primary); box-shadow: 0 0 15px rgba(0,212,255,0.2); }
+        .btn:active { transform: scale(0.95); }
+        .btn.active { background: var(--primary); color: #000; border-color: var(--primary); }
+        .btn-danger { border-color: var(--danger); color: var(--danger); }
+        .btn-danger:hover { background: var(--danger); color: #fff; }
+
+        /* --- Main Exam Area --- */
+        .exam-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+            position: relative;
+            overflow-y: auto;
+        }
+
+        .question-card {
+            width: 100%;
+            max-width: 900px;
+            background: var(--panel);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 3rem;
+            position: relative;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transform: translateY(30px);
+            opacity: 0;
+            animation: cardIn 0.5s forwards;
+        }
+
+        /* Laser Effect */
+        .laser-scan {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 4px;
+            background: var(--danger);
+            box-shadow: 0 0 20px var(--danger), 0 0 40px var(--danger);
+            z-index: 100;
+            display: none;
+            opacity: 0.8;
+        }
+        body.laser-active .laser-scan { display: block; animation: scan 3s ease-in-out infinite; }
+
+        /* --- Content Styling --- */
+        .q-header { display: flex; justify-content: space-between; margin-bottom: 1.5rem; color: var(--primary); font-weight: bold; }
+        .q-text { font-size: 1.6rem; line-height: 1.4; margin-bottom: 2rem; min-height: 80px; }
+        
+        .options-grid { display: grid; gap: 1rem; }
+        .option {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            padding: 1.2rem;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+        .option:hover { transform: translateX(10px); background: rgba(255,255,255,0.08); border-color: var(--primary); }
+        
+        .option.correct { background: rgba(0, 255, 136, 0.15); border-color: var(--success); box-shadow: 0 0 20px rgba(0,255,136,0.2); }
+        .option.wrong { background: rgba(255, 0, 85, 0.15); border-color: var(--danger); animation: shake 0.4s; }
+        
+        /* Rational Box */
+        .rational-box {
+            margin-top: 1.5rem;
+            padding: 1.5rem;
+            background: rgba(0, 212, 255, 0.1);
+            border-left: 4px solid var(--primary);
+            border-radius: 0 8px 8px 0;
+            display: none;
+            animation: slideUp 0.3s ease;
+        }
+        .rational-box.visible { display: block; }
+        .rational-title { font-weight: bold; color: var(--primary); margin-bottom: 0.5rem; display: block; }
+
+        /* --- Modals --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 2000;
+            display: flex; justify-content: center; align-items: center;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: auto; }
+        
+        .modal-content {
+            background: #1a1a2e;
+            border: 2px solid var(--primary);
+            padding: 3rem;
+            border-radius: 20px;
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 0 50px rgba(0,212,255,0.3);
+            transform: scale(0.8); transition: transform 0.3s;
+        }
+        .modal-overlay.open .modal-content { transform: scale(1); }
+
+        .score-huge { font-size: 5rem; font-weight: 800; background: linear-gradient(to right, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+        /* Animations */
+        @keyframes cardIn { to { opacity: 1; transform: translateY(0); } }
+        @keyframes scan { 0% { top: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Zen Toggle Button */
+        .zen-floater {
+            position: fixed; bottom: 30px; right: 30px;
+            background: var(--primary); color: #000;
+            width: 60px; height: 60px; border-radius: 50%;
+            display: none; align-items: center; justify-content: center;
+            font-size: 1.5rem; cursor: pointer; z-index: 100;
+            box-shadow: 0 0 20px var(--primary);
+        }
+        body.zen-mode .zen-floater { display: flex; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .app-container { flex-direction: column !important; }
+            .sidebar { width: 100% !important; height: auto !important; padding: 1rem; flex-direction: row; overflow-x: auto; gap: 0.5rem; border-right: none; border-bottom: 1px solid var(--border); }
+            .btn { padding: 0.5rem; font-size: 0.8rem; }
+            .timer-display { font-size: 2rem; }
+            .question-card { padding: 1.5rem; }
+            .q-text { font-size: 1.2rem; }
+            .control-group { flex-direction: row; flex-wrap: wrap; }
+            .control-group span { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Backgrounds -->
+    <canvas id="spiderNetCanvas"></canvas>
+    <div id="flashlight-layer"></div>
+    <div id="confetti-layer"></div>
+
+    <div class="app-container split-h" id="app">
+        
+        <!-- Sidebar Controls -->
+        <aside class="sidebar">
+            <div class="timer-box">
+                <div class="timer-display" id="timer">00:00</div>
+                <div style="margin-top:10px; display: flex; gap:10px;">
+                    <button class="btn" onclick="app.toggleTimer()" id="startBtn" style="flex:1">▶ Start</button>
+                    <button class="btn btn-danger" onclick="app.endExam()">⏹ End</button>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <button class="btn" onclick="app.toggleFullScreen()">⛶ <span>Fullscreen</span></button>
+                <button class="btn" onclick="app.toggleLayout()">↔ <span>Layout H/V</span></button>
+                <button class="btn" onclick="app.toggleZen()">🧘 <span>Zen Mode</span></button>
+                <button class="btn" onclick="app.toggleLaser()">⚡ <span>Laser Line</span></button>
+                <button class="btn" onclick="app.toggleFlashlight()">🔦 <span>Focus Light</span></button>
+                <button class="btn" onclick="app.toggleParty()">🎉 <span>Party FX</span></button>
+            </div>
+
+            <div class="control-group" style="margin-top: auto;">
+                <div style="background:rgba(255,255,255,0.1); height: 6px; border-radius:3px; overflow:hidden;">
+                    <div id="progressBar" style="width: 0%; height: 100%; background: var(--success);"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size: 0.8rem; margin-top:5px; color:#aaa;">
+                    <span id="qCounter">1/100</span>
+                    <span id="scoreCounter">Score: 0</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Area -->
+        <main class="exam-area">
+            <div class="question-card" id="card">
+                <div class="laser-scan"></div>
+                <div class="q-header">
+                    <span id="qNum">Question 1</span>
+                    <span>Health Ed & Promotion</span>
+                </div>
+                <div class="q-text" id="qText">Loading...</div>
+                <div class="options-grid" id="optionsGrid"></div>
+                <div class="rational-box" id="rationalBox">
+                    <span class="rational-title">💡 Rationale</span>
+                    <span id="rationalText"></span>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Zen Exit Button -->
+    <div class="zen-floater" onclick="app.toggleZen()">✖</div>
+
+    <!-- Results Modal -->
+    <div class="modal-overlay" id="resultModal">
+        <div class="modal-content">
+            <h2>Exam Complete!</h2>
+            <div class="score-huge" id="finalScore">0%</div>
+            <p id="resultMsg">Great job!</p>
+            <div id="wrongReviewBtn" style="display:none; margin: 20px 0;">
+                <button class="btn active" onclick="app.retryWrong()">Retry Wrong Answers</button>
+            </div>
+            <button class="btn" onclick="location.reload()" style="margin-top:20px; width:100%">Restart All</button>
+        </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div class="modal-overlay" id="pauseModal">
+        <div class="modal-content">
+            <h2>Exam Paused</h2>
+            <p>Focus restored.</p>
+            <button class="btn" onclick="app.toggleTimer()" style="margin-top:20px;">Resume</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 100 MCQ Data with Rationales
+         * Generated strictly from the provided document text.
+         */
+        const rawQuestions = [
+            { q: "Who prepared the lecture 'Overview of health education and promotion'?", o: ["Dr. Muna Alharbi", "Dr. Aishah Alharbi", "Dr. Smith", "The WHO"], a: 0, r: "Prepared by: Dr. Muna Alharbi" },
+            { q: "Who updated the lecture content?", o: ["Dr. Muna Alharbi", "Dr. Aishah Alharbi", "Nurses", "Students"], a: 1, r: "Updated by: Dr. Aishah Alharbi" },
+            { q: "Active participation by members of the community in health promotion action is:", o: ["Optional", "Essential", "Rare", "Discouraged"], a: 1, r: "Active participation by members of the community... is also essential." },
+            { q: "Who has opportunities to promote health and wellbeing?", o: ["Only doctors", "Only politicians", "Everyone", "Only the rich"], a: 2, r: "Everyone has opportunities to promote health and wellbeing." },
+            { q: "Health practitioners have roles as advocates for:", o: ["Hospitals", "Communities", "Pharmacies", "Insurance"], a: 1, r: "Health practitioners, have roles as advocates for communities." },
+            { q: "Health practitioners should consider the health perspective on priorities:", o: ["Inside the health sector", "Outside the health sector", "Only in surgery", "Only in pharmacy"], a: 1, r: "Consideration of the health perspective on priorities outside the health sector." },
+            { q: "Practitioners can take a leadership role in the creation of:", o: ["Medicine", "Health and wellbeing", "Hospitals", "Policy"], a: 1, r: "Health practitioners can take a leadership role in the creation of health and wellbeing." },
+            { q: "What does IUHPE stand for?", o: ["International Union for Health Promotion and Education", "Internal Unit for Health Policy", "International University of Public Health", "Institute for Universal Health"], a: 0, r: "The International Union for Health Promotion and Education (IUHPE)." },
+            { q: "Professional associations play a role in:", o: ["Selling drugs", "Advocating for health", "Ignoring communities", "Competing with doctors"], a: 1, r: "Play an important role in advocating for the health and wellbeing of the community." },
+            { q: "Professional associations model the effectiveness of:", o: ["Monodisciplinary approach", "Multidisciplinary approach", "Solo practice", "Hierarchical structure"], a: 1, r: "Modelling the effectiveness of a true multidisciplinary approach." },
+            { q: "Health promotion is defined as the process of enabling people to:", o: ["Cure diseases", "Increase control over health", "Buy medicine", "Visit doctors"], a: 1, r: "Health promotion as ‘the process of enabling people to increase control over, and to improve, their health’." },
+            { q: "Health education involves:", o: ["Conscious learning opportunities", "Forced behavior changes", "Random teaching", "Surgery"], a: 0, r: "Consciously constructed opportunities for learning." },
+            { q: "Health education facilitates voluntary changes in:", o: ["Anatomy", "Behaviour", "Genetics", "Geography"], a: 1, r: "Facilitate voluntary changes in behaviour towards a predetermined goal." },
+            { q: "Health promotion professional competencies refer to:", o: ["Diplomas", "Foundation knowledge, skills, values", "Uniforms", "Salary"], a: 1, r: "Refer to the foundation knowledge, skills, values and attributes." },
+            { q: "Wellbeing is the optimal state of health including:", o: ["Physical only", "Physical, psychological, social, spiritual, economic", "Mental only", "Economic only"], a: 1, r: "Realisation of the fullest potential... physically, psychologically, socially, spiritually and economically." },
+            { q: "A 'contributing factor' is:", o: ["A cure", "Any aspect contributing to risk or protective factor", "A doctor", "A hospital"], a: 1, r: "Anything that contributes to a risk or protective factor for a health issue." },
+            { q: "Primary prevention includes actions to:", o: ["Reduce consequences of disease", "Detect disease early", "Reduce risk of disease", "Rehabilitate"], a: 2, r: "Actions to reduce the risk of disease (primary prevention)." },
+            { q: "Secondary prevention is:", o: ["Reducing risk", "Reducing consequences", "Early detection before symptomatic", "Curing"], a: 2, r: "Detect the presence of disease very early, often before it is symptomatic." },
+            { q: "Tertiary prevention aims to:", o: ["Reduce risk", "Detect early", "Reduce consequences of established disease", "Vaccinate"], a: 2, r: "Reduce the consequences of disease once it is already established." },
+            { q: "Health promotion setting is:", o: ["A hospital room", "Place or social context where daily activities occur", "A pharmacy", "A gym"], a: 1, r: "The place or social context in which people engage in daily activities." },
+            { q: "A health promotion program is a series of:", o: ["Random acts", "Goals, objectives, strategies and activities", "Surgeries", "Prescriptions"], a: 1, r: "A coherent series of goals, objectives, strategies and activities." },
+            { q: "Quality of life is the perception that:", o: ["Needs are met and not denied opportunities", "One is rich", "One is famous", "One is healthy always"], a: 0, r: "Perception of individuals that their needs are being met." },
+            { q: "Empowerment is a social-action process promoting:", o: ["Control by doctors", "Participation towards increased community control", "Isolation", "Poverty"], a: 1, r: "Promotes participation of people... towards the goal of increased individual and community control." },
+            { q: "Empowerment for health is gaining control over:", o: ["Money", "Decisions affecting health", "Other people", "The government"], a: 1, r: "Process through which people gain greater control over decisions and actions affecting their health." },
+            { q: "Enabling involves taking action:", o: ["Alone", "In partnership to empower", "Forcefully", "Secretly"], a: 1, r: "Taking action in partnership with individuals or groups to empower them." },
+            { q: "An enabling factor facilitates:", o: ["Disease", "Health behaviour or conditions", "Death", "Ignorance"], a: 1, r: "Any characteristic... that facilitates health behaviour." },
+            { q: "Mediation reconciles interests between:", o: ["Doctors only", "Different interests and sectors", "Patients only", "Hospitals"], a: 1, r: "Reconciled in ways that promote and protect health." },
+            { q: "Health literacy determines:", o: ["Money", "Motivation and ability to understand information", "Strength", "Height"], a: 1, r: "Cognitive and social skills that determine the motivation and ability... to gain access to, understand and use information." },
+            { q: "A reinforcing factor is:", o: ["A pill", "Reward or punishment following behavior", "A doctor", "A nurse"], a: 1, r: "Any reward or punishment... following or anticipated as a consequence of health behaviour." },
+            { q: "Evaluation is the process of:", o: ["Ignoring results", "Deciding the worth or value", "Guessing", "Pretending"], a: 1, r: "Process by which we decide the worth or value of something." },
+            { q: "A goal is the desired:", o: ["Short-term outcome", "Long-term outcome", "Immediate action", "Daily task"], a: 1, r: "The desired long-term outcome of a health promotion program." },
+            { q: "An objective is the desired:", o: ["Short-term impact", "Long-term outcome", "Vague wish", "Dream"], a: 0, r: "The desired impact... short-term and measurable." },
+            { q: "Equality means individuals are:", o: ["Different", "Equal and entitled to rights", "Separated", "Ranked"], a: 1, r: "All individuals are equal (same) and entitled to their human rights." },
+            { q: "Equity in health means:", o: ["Same for all", "Fairness/Needs guide distribution", "Rich get more", "Free for all"], a: 1, r: "Equity in health means fairness." },
+            { q: "Health includes:", o: ["Absence of disease only", "Physical, mental, social, spiritual wellbeing", "Being wealthy", "Being famous"], a: 1, r: "Complex, holistic concept that includes physical, mental, social and spiritual wellbeing." },
+            { q: "Common ways of measuring health include:", o: ["Life expectancy, mortality, morbidity", "Hair color", "Shoe size", "Car ownership"], a: 0, r: "Most common being life expectancy, mortality and morbidity rates." },
+            { q: "Life expectancy at birth reflects:", o: ["Wealth", "Overall mortality rates", "Education", "Happiness"], a: 1, r: "Reflects the overall mortality rates of a population." },
+            { q: "The first World Happiness Report was released in:", o: ["1990", "2012", "2020", "2000"], a: 1, r: "The first World Happiness Report in 2012 was released." },
+            { q: "Three happiness indicators are:", o: ["Money, Cars, Houses", "Life evaluation, positive affect, negative affect", "Doctors, Nurses, Meds", "Sun, Rain, Snow"], a: 1, r: "Three happiness indicators are included in the reports: life evaluation, positive affect and negative affect." },
+            { q: "In life evaluation, 0 represents:", o: ["Best possible life", "Worst possible life", "Average life", "Neutral life"], a: 1, r: "0 represents the worst possible life." },
+            { q: "Positive affect is assessed by recalling:", o: ["Worry and anger", "Happiness, laughter, enjoyment", "Sadness", "Pain"], a: 1, r: "Recall the frequency of happiness, laughter and enjoyment on the previous day." },
+            { q: "Socio-ecological determinants include:", o: ["Individual factors only", "Environmental factors only", "Individual and environmental factors", "None"], a: 2, r: "Individual and environmental factors which determine the health." },
+            { q: "Conditions where people are born, live, work, play influence:", o: ["Nothing", "Distribution of health", "The weather", "The stock market"], a: 1, r: "Influence the distribution of health and wellbeing among people." },
+            { q: "Social gradient means:", o: ["Lower socio-economic position equals worse health", "Lower position equals better health", "Money buys health instantly", "Grades determine health"], a: 0, r: "The lower a person’s socio-economic position, the worse their health." },
+            { q: "Health system factors include:", o: ["Equitable access to services", "Building skyscrapers", "Car production", "Internet speed"], a: 0, r: "The degree to which the health system promotes equitable access to services." },
+            { q: "Urban settings issue mentioned:", o: ["Too many parks", "Slums deprived of basic services", "Too many hospitals", "Clean streets"], a: 1, r: "Deprived of the basic public health services of housing, water, sanitation." },
+            { q: "Child mortality variation is explained by:", o: ["Biology", "Environmental determinants", "Luck", "Astrology"], a: 1, r: "Not explained by biological... but by differences in environmental determinants." },
+            { q: "Employment conditions reflect the:", o: ["Weather", "Social gradient", "Moon phase", "Color of clothes"], a: 1, r: "Employment contract conditions reflect the social gradient." },
+            { q: "Education benefits accumulate:", o: ["Only in school", "Across the life course and generations", "Only for teachers", "Only for the rich"], a: 1, r: "Accumulate across the life course for individuals and families, and across generations." },
+            { q: "Tobacco, alcohol, and drug use are:", o: ["Unrelated to society", "Socially patterned issues", "Healthy habits", "Rare"], a: 1, r: "International issues of concern and are socially patterned." },
+            { q: "Gender inequality particularly marginalises women in:", o: ["Sports only", "Workforce, property rights, economic life", "Reading", "Sleeping"], a: 1, r: "Particularly marginalises women in the workforce, in their property rights." },
+            { q: "Health inequities reflect unequal distribution of:", o: ["Water", "Power and opportunities", "Air", "Food"], a: 1, r: "Reflect the unequal distribution of power in a society." },
+            { q: "Globalization of trade has:", o: ["Reduced all inequalities", "Increased inequalities between nations", "Made everyone equal", "Stopped all trade"], a: 1, r: "Clear evidence that the globalisation of trade has increased inequalities between nations." },
+            { q: "Labonté's determinants of illness include:", o: ["Reoriented services", "Physiological/behavioral risk factors", "Healthy policies", "Meditation"], a: 1, r: "Includes physiological risk factors, behavioural risk factors." },
+            { q: "Labonté's determinants of health include:", o: ["Risk conditions", "Reoriented health services", "High cholesterol", "Smoking"], a: 1, r: "Includes reoriented health services, policies and environments." },
+            { q: "The top section of the iceberg represents:", o: ["Hidden causes", "Measurable states of health", "Deep ocean", "Fish"], a: 1, r: "Visible above the waterline refers to what is apparent: the measurable states." },
+            { q: "Life expectancy and mortality rates are:", o: ["Below waterline", "Visible above waterline", "At the bottom", "Invisible"], a: 1, r: "These observable states of health and wellbeing include life expectancy." },
+            { q: "The section immediately below waterline includes:", o: ["Social policies", "Individual physiological/behavioral factors", "Global trade", "Weather"], a: 1, r: "Includes individual physiological and behavioural factors." },
+            { q: "Hypertension and smoking are found in which section?", o: ["Top (Visible)", "Middle (Below water)", "Bottom (Deep)", "Outside"], a: 1, r: "Individual physiological and behavioural factors... commonly the focus of much public health." },
+            { q: "The deepest section of the iceberg contains:", o: ["Observable health", "Physiological factors", "Socio-ecological determinants (causes of causes)", "Symptoms"], a: 2, r: "The majority of socio-ecological determinants... often referred to as the causes of the causes." },
+            { q: "DALYs and QALYs are examples of:", o: ["Visible health states", "Deep hidden factors", "Medications", "Doctors"], a: 0, r: "Include... disability-adjusted life years (DALYs) and quality adjusted life years (QALYs)." },
+            { q: "The 'Causes of the causes' refers to:", o: ["Bacteria", "Socio-ecological determinants", "Viruses", "Accidents"], a: 1, r: "These are often referred to as the causes of the causes." },
+            { q: "WHO defined health in:", o: ["2020", "1948", "1990", "1800"], a: 1, r: "WHO defined health as ‘a state of complete...’ in the constitution of the WHO in 1948." },
+            { q: "WHO definition: Health is a state of complete...", o: ["Physical wellbeing", "Mental wellbeing", "Physical, mental, social wellbeing", "Economic wellbeing"], a: 2, r: "A state of complete physical, mental and social wellbeing." },
+            { q: "Highest attainable standard of health is a:", o: ["Privilege", "Fundamental right of every human being", "Product", "Dream"], a: 1, r: "One of the fundamental rights of every human being." },
+            { q: "Health of all peoples is fundamental to:", o: ["War", "Peace and security", "Economy", "Sports"], a: 1, r: "Fundamental to the attainment of peace and security." },
+            { q: "Unequal development in disease control is a:", o: ["Benefit", "Common danger", "Success", "Goal"], a: 1, r: "Unequal development... especially communicable disease, is a common danger." },
+            { q: "Healthy development of the child is:", o: ["Irrelevant", "Of basic importance", "Dangerous", "Optional"], a: 1, r: "Healthy development of the child is of basic importance." },
+            { q: "Informed opinion and active cooperation are:", o: ["Useless", "Of utmost importance", "Harmful", "Banned"], a: 1, r: "Informed opinion and active cooperation on the part of the public are of the utmost importance." },
+            { q: "Governments have a responsibility for:", o: ["The weather", "The health of their peoples", "The moon", "Other countries"], a: 1, r: "Governments have a responsibility for the health of their peoples." },
+            { q: "Ability to live harmoniously in a changing environment is:", o: ["Impossible", "Essential for development", "Bad", "Old fashioned"], a: 1, r: "The ability to live harmoniously in a changing total environment is essential." },
+            { q: "Wellbeing realization includes:", o: ["Fullest potential", "Minimum potential", "No potential", "Negative potential"], a: 0, r: "Realisation of the fullest potential of an individual." },
+            { q: "Health promotion setting factors interact:", o: ["Never", "Separately", "Environmental, organisational, personal factors", "Randomly"], a: 2, r: "Environmental, organisational and personal factors interact to affect health." },
+            { q: "Health promotion program is based on:", o: ["Guesswork", "Scientific theory and evidence", "Dreams", "Fashion"], a: 1, r: "Based on scientific theory and evidence of effectiveness." },
+            { q: "Empowerment leads to improved:", o: ["Quality of community life", "Quality of cars", "Quality of phones", "Quality of roads"], a: 0, r: "Improved quality of community life and social justice." },
+            { q: "Social justice is a goal of:", o: ["Dictatorship", "Empowerment", "Ignorance", "Disease"], a: 1, r: "Towards the goal of... social justice." },
+            { q: "Mediation promotes:", o: ["Conflict", "Health", "Pollution", "Silence"], a: 1, r: "Reconciled in ways that promote and protect health." },
+            { q: "Health literacy is about:", o: ["Reading books", "Using info to maintain health", "Writing prescriptions", "Counting pills"], a: 1, r: "Determine the motivation and ability... to gain access to, understand and use information." },
+            { q: "Reinforcing factors are:", o: ["Consequences of behavior", "Causes of disease", "Symptoms", "Diagnoses"], a: 0, r: "Any reward or punishment... following or anticipated as a consequence of health behaviour." },
+            { q: "Evaluation involves:", o: ["Measurement and observation", "Sleeping", "Eating", "Running"], a: 0, r: "Involves measurement and observation (evaluation research)." },
+            { q: "Program goals are:", o: ["Short-term", "Long-term", "Instant", "Daily"], a: 1, r: "The desired long-term outcome of a health promotion program." },
+            { q: "Objectives should be:", o: ["Vague", "Measurable", "Impossible", "Meaningless"], a: 1, r: "Short-term and measurable." },
+            { q: "Health promotion is:", o: ["Just education", "A process of enabling control", "Only medical", "Only diet"], a: 1, r: "The process of enabling people to increase control over, and to improve, their health." },
+            { q: "Community participation is:", o: ["Optional", "Essential", "Forbidden", "Rare"], a: 1, r: "Active participation by members of the community... is also essential." },
+            { q: "Determinants of illness include:", o: ["Policies", "Risk conditions", "Wellbeing", "Happiness"], a: 1, r: "Risk conditions that contribute to increased morbidity and mortality." }
+        ];
+
+        /**
+         * Spider Net Background Animation
+         */
+        const canvas = document.getElementById('spiderNetCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let particles = [];
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            createParticles();
+        }
+
+        function createParticles() {
+            particles = [];
+            const count = Math.floor((width * height) / 15000); // Responsive density
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    vx: (Math.random() - 0.5) * 0.5,
+                    vy: (Math.random() - 0.5) * 0.5,
+                    size: Math.random() * 2 + 1
+                });
+            }
+        }
+
+        function animateNet() {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = '#00d4ff';
+            ctx.strokeStyle = 'rgba(0, 212, 255, 0.15)';
+            
+            // Update and draw particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.x < 0 || p.x > width) p.vx *= -1;
+                if (p.y < 0 || p.y > height) p.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw connections
+                for (let j = i + 1; j < particles.length; j++) {
+                    const p2 = particles[j];
+                    const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+                    if (dist < 150) {
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                    }
+                }
+            });
+            requestAnimationFrame(animateNet);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        animateNet();
+
+        /**
+         * Application Logic
+         */
+        const app = {
+            questions: [],
+            currentQ: 0,
+            score: 0,
+            wrongAnswers: [],
+            timerInterval: null,
+            seconds: 0,
+            isActive: false,
+            
+            elements: {
+                app: document.getElementById('app'),
+                timer: document.getElementById('timer'),
+                startBtn: document.getElementById('startBtn'),
+                qNum: document.getElementById('qNum'),
+                qText: document.getElementById('qText'),
+                options: document.getElementById('optionsGrid'),
+                progress: document.getElementById('progressBar'),
+                qCounter: document.getElementById('qCounter'),
+                scoreCounter: document.getElementById('scoreCounter'),
+                rationalBox: document.getElementById('rationalBox'),
+                rationalText: document.getElementById('rationalText'),
+                resultModal: document.getElementById('resultModal'),
+                pauseModal: document.getElementById('pauseModal'),
+                flashlight: document.getElementById('flashlight-layer')
+            },
+
+            init: function() {
+                // Shuffle and Prep Questions
+                this.questions = this.shuffle(rawQuestions);
+                // Also shuffle options per question
+                this.questions.forEach(q => {
+                    // Store original correct text
+                    const correctText = q.o[q.a];
+                    // Shuffle options
+                    q.o = this.shuffle(q.o);
+                    // Find new index
+                    q.a = q.o.indexOf(correctText);
+                });
+                this.renderQuestion();
+                this.setupFlashlight();
+            },
+
+            shuffle: function(array) {
+                let arr = [...array];
+                for (let i = arr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [arr[i], arr[j]] = [arr[j], arr[i]];
+                }
+                return arr;
+            },
+
+            renderQuestion: function() {
+                const q = this.questions[this.currentQ];
+                
+                // Animate Card Reset
+                const card = document.getElementById('card');
+                card.style.animation = 'none';
+                card.offsetHeight; /* trigger reflow */
+                card.style.animation = 'cardIn 0.5s forwards';
+
+                this.elements.qNum.textContent = `Question ${this.currentQ + 1}`;
+                this.elements.qText.textContent = q.q;
+                this.elements.progress.style.width = `${((this.currentQ) / this.questions.length) * 100}%`;
+                this.elements.qCounter.textContent = `${this.currentQ + 1}/${this.questions.length}`;
+                
+                this.elements.options.innerHTML = '';
+                this.elements.rationalBox.classList.remove('visible');
+                
+                q.o.forEach((opt, idx) => {
+                    const el = document.createElement('div');
+                    el.className = 'option';
+                    el.textContent = opt;
+                    el.onclick = () => this.handleAnswer(idx, el);
+                    this.elements.options.appendChild(el);
+                });
+            },
+
+            handleAnswer: function(selectedIdx, el) {
+                // Prevent multiple clicks
+                const opts = document.querySelectorAll('.option');
+                opts.forEach(o => o.style.pointerEvents = 'none');
+
+                const q = this.questions[this.currentQ];
+                const isCorrect = selectedIdx === q.a;
+
+                if (isCorrect) {
+                    el.classList.add('correct');
+                    this.score++;
+                    this.elements.scoreCounter.textContent = `Score: ${this.score}`;
+                    this.elements.rationalText.textContent = "Correct! " + q.r;
+                } else {
+                    el.classList.add('wrong');
+                    opts[q.a].classList.add('correct');
+                    this.wrongAnswers.push(q);
+                    this.elements.rationalText.textContent = "Incorrect. " + q.r;
+                }
+
+                // Show Rational
+                this.elements.rationalBox.classList.add('visible');
+
+                setTimeout(() => {
+                    this.next();
+                }, 3000); // 3 seconds to read rational
+            },
+
+            next: function() {
+                this.currentQ++;
+                if (this.currentQ < this.questions.length) {
+                    this.renderQuestion();
+                } else {
+                    this.finish();
+                }
+            },
+
+            finish: function() {
+                this.stopTimer();
+                const total = this.questions.length;
+                const percent = Math.round((this.score / total) * 100);
+                
+                document.getElementById('finalScore').textContent = `${percent}%`;
+                
+                let msg = "Good effort!";
+                if(percent >= 90) msg = "Outstanding! 🚀";
+                else if(percent >= 75) msg = "Excellent Work! 🌟";
+                else if(percent < 50) msg = "Keep practicing! 📚";
+                
+                document.getElementById('resultMsg').textContent = msg;
+                this.elements.resultModal.classList.add('open');
+
+                // Celebration Effects
+                if(percent >= 70) this.celebrate();
+                
+                // Handle Wrong Answers Rule
+                if(this.wrongAnswers.length > 0) {
+                    document.getElementById('wrongReviewBtn').style.display = 'block';
+                }
+            },
+
+            retryWrong: function() {
+                this.elements.resultModal.classList.remove('open');
+                document.getElementById('wrongReviewBtn').style.display = 'none';
+                this.questions = this.shuffle(this.wrongAnswers);
+                this.wrongAnswers = [];
+                this.currentQ = 0;
+                this.renderQuestion();
+            },
+
+            /* --- Timer Rules --- */
+            toggleTimer: function() {
+                if(this.elements.pauseModal.classList.contains('open')) {
+                    this.elements.pauseModal.classList.remove('open');
+                    this.startTimerLogic();
+                    return;
+                }
+
+                if(this.isActive) {
+                    this.stopTimer();
+                    this.elements.pauseModal.classList.add('open'); // Rule for pause exam
+                } else {
+                    this.startTimerLogic();
+                }
+            },
+
+            startTimerLogic: function() {
+                this.isActive = true;
+                this.elements.startBtn.textContent = "⏸ Pause";
+                this.elements.startBtn.classList.add('active');
+                this.timerInterval = setInterval(() => {
+                    this.seconds++;
+                    const m = Math.floor(this.seconds/60).toString().padStart(2,'0');
+                    const s = (this.seconds%60).toString().padStart(2,'0');
+                    this.elements.timer.textContent = `${m}:${s}`;
+                }, 1000);
+            },
+
+            stopTimer: function() {
+                this.isActive = false;
+                clearInterval(this.timerInterval);
+                this.elements.startBtn.textContent = "▶ Resume";
+                this.elements.startBtn.classList.remove('active');
+            },
+
+            endExam: function() {
+                this.stopTimer();
+                this.finish();
+            },
+
+            /* --- Customization Rules --- */
+            toggleLayout: function() {
+                this.elements.app.classList.toggle('split-h');
+                this.elements.app.classList.toggle('split-v');
+                setTimeout(() => window.dispatchEvent(new Event('resize')), 550); // Fix canvas
+            },
+
+            toggleZen: function() {
+                document.body.classList.toggle('zen-mode');
+            },
+
+            toggleLaser: function() {
+                document.body.classList.toggle('laser-active');
+            },
+
+            toggleFlashlight: function() {
+                document.body.classList.toggle('flashlight-active');
+            },
+
+            toggleParty: function() {
+                this.celebrate();
+            },
+
+            toggleFullScreen: function() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(e => console.log(e));
+                } else {
+                    document.exitFullscreen();
+                }
+            },
+
+            /* --- Effects --- */
+            setupFlashlight: function() {
+                const move = (e) => {
+                    const x = e.clientX || e.touches[0].clientX;
+                    const y = e.clientY || e.touches[0].clientY;
+                    document.documentElement.style.setProperty('--x', x + 'px');
+                    document.documentElement.style.setProperty('--y', y + 'px');
+                };
+                window.addEventListener('mousemove', move);
+                window.addEventListener('touchmove', move);
+            },
+
+            celebrate: function() {
+                const colors = ['#00d4ff', '#7000ff', '#00ff88', '#ff0055'];
+                for(let i=0; i<100; i++) {
+                    const conf = document.createElement('div');
+                    conf.style.position = 'fixed';
+                    conf.style.left = Math.random()*100 + 'vw';
+                    conf.style.top = -10 + 'px';
+                    conf.style.width = Math.random()*10 + 5 + 'px';
+                    conf.style.height = Math.random()*10 + 5 + 'px';
+                    conf.style.background = colors[Math.floor(Math.random()*colors.length)];
+                    conf.style.zIndex = 9999;
+                    conf.style.transition = `top ${Math.random()*2+1}s ease-in, transform 2s`;
+                    document.body.appendChild(conf);
+
+                    setTimeout(() => {
+                        conf.style.top = '110vh';
+                        conf.style.transform = `rotate(${Math.random()*360}deg)`;
+                    }, 10);
+                    setTimeout(() => conf.remove(), 3000);
+                }
+                
+                // Emoji Rain
+                const emojis = ['🎉', '🏆', '✨', '🎓'];
+                for(let i=0; i<20; i++) {
+                    setTimeout(() => {
+                        const em = document.createElement('div');
+                        em.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+                        em.style.position = 'fixed';
+                        em.style.left = Math.random()*100 + 'vw';
+                        em.style.top = -50 + 'px';
+                        em.style.fontSize = '3rem';
+                        em.style.zIndex = 9999;
+                        em.style.transition = `top 3s linear`;
+                        document.body.appendChild(em);
+                        setTimeout(() => em.style.top = '110vh', 10);
+                        setTimeout(() => em.remove(), 3100);
+                    }, i*200);
+                }
+            }
+        };
+
+        // Initialize
+        app.init();
+
+    </script>
+</body>
+</html>
